@@ -1,0 +1,81 @@
+---
+# PLAY 1: provera svakog noda
+- name: Provera stanja k8s nodova
+  hosts: k8s
+  gather_facts: true
+
+  tasks:
+    - name: Swap mora biti iskljucen
+      ansible.builtin.assert:
+        that: ansible_facts['swaptotal_mb'] == 0
+        fail_msg: "Swap je ukljucen ({{ ansible_facts['swaptotal_mb'] }} MB)"
+        success_msg: "Swap iskljucen"
+
+    - name: Prikupi listu instaliranih paketa
+      ansible.builtin.package_facts:
+
+    - name: Paketi potrebni za Longhorn moraju biti instalirani
+      ansible.builtin.assert:
+        that:
+          - "'open-iscsi' in ansible_facts.packages"
+          - "'nfs-common' in ansible_facts.packages"
+        fail_msg: "Nedostaje open-iscsi ili nfs-common"
+
+    - name: Prikupi stanje servisa
+      ansible.builtin.service_facts:
+
+    - name: kubelet i containerd moraju da rade
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services['kubelet.service'].state == 'running'
+          - ansible_facts.services['containerd.service'].state == 'running'
+
+    - name: Procitaj ucitane kernel module
+      ansible.builtin.command: lsmod
+      register: moduli
+      changed_when: false
+
+    - name: overlay i br_netfilter moraju biti ucitani
+      ansible.builtin.assert:
+        that:
+          - "'overlay' in moduli.stdout"
+          - "'br_netfilter' in moduli.stdout"
+
+    - name: Procitaj IP forwarding
+      ansible.builtin.command: sysctl -n net.ipv4.ip_forward
+      register: forwarding
+      changed_when: false
+
+    - name: IP forwarding mora biti ukljucen
+      ansible.builtin.assert:
+        that: forwarding.stdout == '1'
+
+# PLAY 2: provera klastera, samo sa control plane-a
+- name: Provera Kubernetes klastera
+  hosts: control_plane
+  gather_facts: false
+  become: true
+
+  tasks:
+    - name: Status nodova
+      ansible.builtin.command: kubectl --kubeconfig /etc/kubernetes/admin.conf get nodes --no-headers
+      register: nodes
+      changed_when: false
+
+    - name: Prikazi nodove
+      ansible.builtin.debug:
+        var: nodes.stdout_lines
+
+    - name: Svi nodovi moraju biti Ready
+      ansible.builtin.assert:
+        that: "'NotReady' not in nodes.stdout"
+
+    - name: Status Longhorn podova
+      ansible.builtin.command: kubectl --kubeconfig /etc/kubernetes/admin.conf get pods -n longhorn-system --no-headers
+      register: longhorn
+      changed_when: false
+
+    - name: Svi Longhorn podovi moraju biti Running
+      ansible.builtin.assert:
+        that: longhorn.stdout_lines | reject('search', 'Running|Completed') | list | length == 0
+        fail_msg: "Problematicni podovi: {{ longhorn.stdout_lines | reject('search', 'Running|Completed') | list }}"

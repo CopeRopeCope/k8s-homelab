@@ -1,0 +1,20 @@
+# Ansible
+*.retry
+.vault_pass*
+*.vault
+
+# Terraform (za 3. nedelju)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+
+# kljucevi i tajne
+*.pem
+*.key
+id_*
+kubeconfig*
+
+# editor
+.vscode/
+*.swp
