@@ -1,0 +1,7 @@
+---
+longhorn_prereqs_packages:
+  - open-iscsi
+  - nfs-common
+
+longhorn_prereqs_kernel_modules:
+  - iscsi_tcp

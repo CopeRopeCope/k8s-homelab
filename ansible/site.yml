@@ -1,0 +1,6 @@
+---
+- name: Priprema svih K8s nodova
+  hosts: k8s
+  become: true
+  roles:
+    - longhorn_prereqs

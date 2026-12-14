@@ -1,0 +1,26 @@
+---
+- name: Paketi za Longhorn moraju biti instalirani
+  ansible.builtin.apt:
+    name: "{{ longhorn_prereqs_packages }}"
+    state: present
+
+- name: Servis iscsid mora da radi i da se pali pri startu
+  ansible.builtin.service:
+    name: iscsid
+    state: started
+    enabled: true
+
+- name: Kernel moduli moraju biti ucitani
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ longhorn_prereqs_kernel_modules }}"
+
+- name: Kernel moduli se moraju ucitavati pri startu
+  ansible.builtin.copy:
+    dest: "/etc/modules-load.d/{{ item }}.conf"
+    content: "{{ item }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ longhorn_prereqs_kernel_modules }}"
