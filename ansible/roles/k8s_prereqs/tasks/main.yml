@@ -1,0 +1,46 @@
+---
+- name: Swap mora biti ugasen odmah
+  ansible.builtin.command: swapoff -a
+  when: ansible_facts['swaptotal_mb'] > 0
+  changed_when: true
+
+- name: Swap ne sme da se upali pri startu (zakomentarisi u fstab)
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^([^#].*\sswap\s.*)$'
+    replace: '# \1'
+
+- name: Kernel moduli moraju biti ucitani
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ k8s_prereqs_kernel_modules }}"
+
+- name: Kernel moduli se moraju ucitavati pri startu
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/k8s.conf
+    content: "{{ k8s_prereqs_kernel_modules | join('\n') }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Sysctl parametri za Kubernetes mreze
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: "{{ k8s_prereqs_sysctl_file }}"
+    reload: true
+  loop: "{{ k8s_prereqs_sysctl | dict2items }}"
+
+- name: Containerd mora koristiti systemd cgroup driver
+  ansible.builtin.replace:
+    path: /etc/containerd/config.toml
+    regexp: '(SystemdCgroup\s*=\s*)false'
+    replace: '\1true'
+  notify: Restart containerd
+
+- name: Kube paketi moraju biti zakljucani (apt hold)
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop: "{{ k8s_prereqs_held_packages }}"

@@ -3,4 +3,5 @@
   hosts: k8s
   become: true
   roles:
+    - k8s_prereqs
     - longhorn_prereqs
